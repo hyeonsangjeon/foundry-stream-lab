@@ -1,0 +1,35 @@
+# Example loopback-only LiteLLM Proxy configuration for Foundry Stream Lab.
+# Start on loopback only:
+#   litellm --host 127.0.0.1 --port 4000 --config docs/profiles/litellm-config.example.yaml
+#
+# Point Foundry Stream Lab at http://127.0.0.1:4000/v1 with AI_PROVIDER=ollama
+# and OLLAMA_REQUIRE_LOOPBACK=true. Swap OLLAMA_MODEL between model_name aliases
+# (for example, local-router-fast vs local-router-general) to test routing tiers
+# under identical Kafka chaos scenarios without storing upstream keys in the lab.
+
+model_list:
+  - model_name: local-router-fast
+    litellm_params:
+      model: ollama/qwen2.5:7b
+      api_base: http://127.0.0.1:11434
+
+  - model_name: local-router-general
+    litellm_params:
+      model: openai/YOUR-VLLM-SERVED-MODEL-NAME
+      api_base: http://127.0.0.1:8000/v1
+      api_key: local-placeholder-unused
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 0
+  timeout: 25
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 25
+  set_verbose: false
+
+general_settings:
+  # Keep loopback-only and unauthenticated only on 127.0.0.1; never bind 0.0.0.0
+  # without authentication and TLS at an infrastructure boundary.
+  disable_spend_logs: true
