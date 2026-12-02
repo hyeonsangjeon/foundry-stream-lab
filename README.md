@@ -4,64 +4,87 @@
 [![Latest release](https://img.shields.io/github/v/release/hyeonsangjeon/foundry-stream-lab)](https://github.com/hyeonsangjeon/foundry-stream-lab/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A local-first lab for separating AI model-routing latency from Kafka delivery
-failures.**
+**A vendor-neutral, local-first LLM routing & Kafka chaos lab for separating AI
+provider latency from streaming delivery failures.**
 
-Replay one unchanged workload across **Fixed → Default/Balanced →
-Advanced/Cost or Quality** profiles. Inject model throttling, consumer slowdown,
-duplicate delivery, or a hot partition, then compare p50/p95 latency, retries,
-tokens, model mix, Kafka lag, and partition skew in a privacy-safe live
-dashboard.
+Start in 60 seconds with zero cloud credentials. Replay one unchanged workload
+across **Fixed → Default/Balanced → Advanced/Cost or Quality** routing profiles,
+inject **model throttling**, **consumer slowdown**, **duplicate delivery**, or a
+**hot partition**, and compare p50/p95 latency, retries, tokens, safe model mix,
+Kafka lag, and partition skew in a privacy-safe live dashboard.
 
-- **Zero-cloud default:** deterministic simulator, Kafka KRaft, and the React
-  dashboard through Docker Compose.
-- **Local model:** Ollama through its OpenAI-compatible Responses API as a
-  fixed-model profile.
-- **Real routing:** Microsoft Foundry fixed and Model Router deployments, with
-  evaluation, managed tracing, and sanitized evidence tooling.
+- **Zero-cloud default (60s start):** deterministic 3-profile simulator, Apache
+  Kafka 4 KRaft, and the React/SSE dashboard via Docker Compose.
+- **OpenAI-compatible local & gateway profiles:** run **Ollama**, **vLLM**, or a
+  loopback **LiteLLM Proxy** over `/v1/responses` behind a strict
+  anti-DNS-rebinding loopback SSRF guard (`OLLAMA_REQUIRE_LOOPBACK=true`).
+- **Full Microsoft Foundry support:** live fixed vs. Model Router deployments
+  with keyless Microsoft Entra auth, pinned evaluation tooling, managed tracing,
+  and verified sanitized evidence bundles.
+- **Server-side OpenTelemetry & Langfuse OTLP export:** attach an OTel Java
+  Agent / loopback Collector without exposing OTLP URLs to the browser or
+  weakening `connect-src 'self'` CSP.
 
-[Try it locally](#quick-start) ·
-[See a real Foundry Compare Run](docs/evidence/2026-07-17-foundry-compare/README.md) ·
-[Follow the demo runbook](docs/demo-runbook.md)
+[60-second quick start](#60-second-quick-start) ·
+[OpenAI-compatible profiles](docs/openai-compatible-profiles.md) ·
+[OTel & Langfuse export](docs/observability-otel-langfuse.md) ·
+[Foundry Compare Run evidence](docs/evidence/2026-07-17-foundry-compare/README.md) ·
+[Demo runbook](docs/demo-runbook.md)
 
-![Completed three-profile Compare Run](docs/design/compare-run-simulator-desktop.jpg)
+![Chaos cause-separation matrix separating AI routing latency and retries from Kafka lag, duplicates, and partition skew](docs/design/chaos-cause-separation.png)
 
 ## Why this exists
 
-AI failures and streaming failures often look similar from a distance. This lab
-makes the boundary visible:
+AI provider failures and streaming pipeline failures look identical from an
+application symptom perspective. This lab keeps the request path and telemetry
+path decoupled so each fault class leaves a distinct signature:
 
-- model throttling raises retry count and AI tail latency;
-- consumer slowdown raises Kafka lag and telemetry freshness;
-- duplicate delivery increases raw records without double-counting outcomes;
-- a hot partition creates skew without inventing request failures.
+- **Model throttling (`model_throttling`):** raises bounded retry count and AI
+  p95 latency while Kafka lag stays flat.
+- **Consumer slowdown (`consumer_slowdown`):** raises Kafka lag and telemetry
+  freshness while AI completion rate and provider latency stay stable.
+- **Duplicate delivery (`duplicate_delivery`):** increases raw Kafka records by
+  25% while idempotent projection deduplicates by `event_id` (1× logical count).
+- **Hot partition (`hot_partition`):** concentrates traffic on partition 0
+  without fabricating model request failures.
 
-The default simulator is deterministic, credential-free, and includes
-`fixed`, `router-default`, and `router-advanced` profiles. Ollama provides a local fixed-model
-path. Microsoft Foundry adds a real fixed deployment, a default Balanced router,
-and a separately configured advanced router through the Responses API and
-`DefaultAzureCredential`.
+**Compare profiles** replays one unchanged input across the active provider's
+profiles as a single sequential, bounded execution, reporting outcomes, p50/p95,
+retries, token totals, safe model mix, and fixed-baseline deltas without
+retaining prompt or response bodies. See [the Compare Run manual](docs/comparison.md).
 
-**Compare profiles** replays one unchanged input across the available profiles
-as a single sequential, bounded execution. It reports outcomes, p50/p95,
-retries, tokens, model mix, and fixed-baseline deltas without retaining prompt
-or response bodies. See [the Compare Run manual](docs/comparison.md).
+![Completed three-profile Compare Run](docs/design/compare-run-simulator-desktop.jpg)
 
-## Quick start
+## 60-second quick start
 
-Prerequisites: Docker with Compose support. Then run:
+Prerequisites: Docker with Compose support. Zero cloud accounts or API keys are
+needed.
 
 ```bash
 docker compose up --build
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The complete simulated lab
-starts with Kafka 4 in KRaft mode, creates the telemetry topics, and serves the
-React dashboard from the Vert.x application.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Compose launches Kafka 4
+in KRaft mode, initializes `foundry.telemetry.v1` (4 partitions) and
+`foundry.telemetry.dlq.v1`, and serves the React dashboard from the Vert.x
+gateway. No Azure credentials are read in the default configuration.
 
-No Azure credentials are read in the default configuration.
+### 60-second chaos verification walkthrough
 
-### Released container
+1. Keep **Chat**, **Healthy**, and a short prompt unchanged, then click
+   **Compare profiles** to run `fixed → router-default → router-advanced`
+   sequentially against the deterministic simulator.
+2. Review p95 latency, retries, token totals, and safe model-family mix against
+   the fixed baseline. (Simulator routing is explicitly labelled synthetic.)
+3. Switch to **Consumer slowdown** and run once: confirm Kafka lag and freshness
+   climb while AI latency stays steady.
+4. Switch to **Model throttling** and run once: inspect the bounded retry and
+   higher AI tail latency in the trace drawer while Kafka lag stays flat.
+
+See [the scenario guide](docs/scenarios.md) and
+[the demo runbook](docs/demo-runbook.md) for the full presenter sequence.
+
+### Released container (standalone, zero-Kafka option)
 
 Stable releases are published for both `linux/amd64` and `linux/arm64` with an
 SBOM and provenance attestation:
@@ -72,33 +95,9 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   ghcr.io/hyeonsangjeon/foundry-stream-lab:1.3.0
 ```
 
-The standalone image uses the deterministic simulator and in-memory telemetry
-transport by default. Use the Compose quick start for the complete Kafka path.
-
-### Suggested demo
-
-1. Keep the workload, prompt, and **Healthy** scenario unchanged.
-2. Set traffic per profile within the server-provided comparison limit.
-3. Select **Compare profiles** to run Fixed → Default → Advanced sequentially.
-4. Review p95 latency, outcomes, retries, token totals, and model mix against
-   the fixed baseline. Simulator routing is explicitly synthetic; Foundry
-   routing modes belong to separate Azure deployments.
-5. Add **Consumer slowdown** to separate Kafka lag from model latency, then add
-   **Model throttling** to inspect the bounded retry in trace details.
-
-See [the scenario guide](docs/scenarios.md) for a presenter-ready script.
-
-## Verified live evidence
-
-The [v1.2.0 Foundry Compare Run bundle](docs/evidence/2026-07-17-foundry-compare/README.md)
-preserves a real fixed/default/advanced run, responsive screenshots, allowlisted
-API input/output, curated model responses, local and managed evaluation charts,
-content-redacted tracing, Azure Monitor usage, release provenance, checksums,
-and the verified resource deletion/purge record. It uses only synthetic prompts
-and normalizes cloud resource names and locator IDs.
-
-The earlier [single-profile live capture](docs/evidence/2026-07-16-foundry-live/README.md)
-remains available as historical evidence.
+The standalone image defaults to `AI_PROVIDER=simulated` with the in-memory
+telemetry transport. Use `docker compose up --build` for the full 4-partition
+Kafka KRaft path.
 
 ## Architecture
 
@@ -107,10 +106,10 @@ flowchart LR
   UI[React dashboard] --> API[Vert.x gateway]
   API --> PROFILE{Execution profile}
   PROFILE --> SIM[Simulator\nfixed, default, or advanced]
-  PROFILE --> OLLAMA[Ollama local\nollama-fixed]
+  PROFILE --> LOCAL[OpenAI-compatible loopback\nOllama / vLLM / LiteLLM]
   PROFILE --> FOUNDRY[Microsoft Foundry\nfixed, default router, or advanced router]
-  API --> EVENTS[Versioned telemetry]
-  EVENTS --> KAFKA[(Kafka / KRaft)]
+  API --> EVENTS[Versioned telemetry v1]
+  EVENTS --> KAFKA[(Kafka 4 / KRaft)]
   KAFKA --> VIEW[Idempotent projector]
   VIEW --> SSE[SSE]
   SSE --> UI
@@ -125,53 +124,50 @@ component and failure boundaries.
 
 | Provider | Credentials | Available profiles | Network boundary |
 | --- | --- | --- | --- |
-| `simulated` (default) | None | `fixed`, `router-default`, `router-advanced` | No provider network call |
-| `ollama` | None | `ollama-fixed` | Loopback OpenAI-compatible `/v1/responses` |
-| `foundry` | Microsoft Entra | `fixed`, `router-default`, `router-advanced` when configured | Foundry project endpoint |
+| `simulated` (default) | None | `fixed`, `router-default`, `router-advanced` | No outbound provider call |
+| `ollama` (OpenAI-compatible) | None | `ollama-fixed` | Loopback `/v1/responses` (Ollama, vLLM, or LiteLLM proxy) |
+| `foundry` | Microsoft Entra | `fixed`, `router-default`, `router-advanced` when configured | Microsoft Foundry project endpoint |
 
-There is no automatic Ollama-to-Foundry fallback. Selecting `ollama` either
-uses the configured local endpoint or fails visibly; it never turns a local run
-into a paid cloud request.
+There is no automatic local-to-cloud fallback. Selecting `ollama` calls only the
+configured loopback OpenAI-compatible endpoint and fails visibly if unreachable;
+it never turns a local run into a paid cloud request.
 
-### Ollama local mode
+### OpenAI-compatible local and gateway profiles (Ollama / vLLM / LiteLLM)
 
-Run Ollama and choose a model already pulled on your machine. Start Kafka with
-Compose, then run the gateway on the host so the loopback-only default remains
-meaningful:
+`AI_PROVIDER=ollama` speaks the OpenAI-compatible `/v1/responses` contract with
+`store: false` and enforces `OLLAMA_REQUIRE_LOOPBACK=true` (literal loopback
+hostnames only, with no DNS resolution, preventing DNS-rebinding SSRF). Point it
+at **Ollama** (`127.0.0.1:11434/v1`), **vLLM** (`127.0.0.1:8000/v1`), or a
+loopback-bound **LiteLLM Proxy** (`127.0.0.1:4000/v1`):
 
 ```bash
 make kafka
+cd app && mvn -B package
 
-cd app
-mvn -B package
-
-AI_PROVIDER=ollama \
-EVENT_TRANSPORT=kafka \
-KAFKA_BOOTSTRAP_SERVERS=localhost:9092 \
-OLLAMA_BASE_URL='http://127.0.0.1:11434/v1' \
-OLLAMA_MODEL='YOUR-LOCAL-MODEL' \
-OLLAMA_REQUIRE_LOOPBACK=true \
-java -jar target/foundry-stream-lab.jar
+# Choose a template: ollama.env.example, vllm.env.example, or litellm.env.example
+set -a && source docs/profiles/ollama.env.example && set +a
+OLLAMA_MODEL='YOUR-LOCAL-MODEL' java -jar target/foundry-stream-lab.jar
 ```
 
 In a second terminal, serve the dashboard and open
 [http://127.0.0.1:5173](http://127.0.0.1:5173):
 
 ```bash
-cd web
-npm ci
-npm run dev
+cd web && npm ci && npm run dev
 ```
 
-The Ollama adapter uses the official OpenAI-compatible `/v1/responses`
-surface. It is a fixed-model path; Compare Run is unavailable rather than
-inventing router results.
+Ready-to-use templates and gateway router configs live in
+[`docs/openai-compatible-profiles.md`](docs/openai-compatible-profiles.md) and
+[`docs/profiles/`](docs/profiles/). Because `AI_PROVIDER=ollama` exposes a
+single `ollama-fixed` profile, Compare Run stays disabled rather than inventing
+router results; raw model names and endpoints are never written to Kafka, SSE,
+or `/api/v1/config`.
 
-### Microsoft Foundry fixed vs Model Router
+### Microsoft Foundry fixed vs. Model Router
 
-Use a dedicated non-production Foundry project with a fixed deployment and a
-separate Model Router deployment. Start Kafka, then run the application on the
-host so `DefaultAzureCredential` can use your Azure CLI session:
+Use a dedicated non-production Foundry project with a fixed deployment and
+separate Model Router deployments. Start Kafka, then run the gateway on the host
+so `DefaultAzureCredential` uses your Azure CLI session:
 
 ```bash
 az login
@@ -215,33 +211,67 @@ The repository includes repeatable Azure provisioning under `infra/`, a pinned
 wrapper around Microsoft's Model Router Auto Evaluation toolkit under
 `tools/eval/`, and a content-redacted managed tracing smoke test under
 `tools/foundry/`. See [the Foundry guide](docs/foundry.md) for the complete live
-workflow and the boundaries of the recorded verification; the aggregate benchmark
-is recorded in [the live evaluation note](docs/live-evaluation.md), with its
-sanitized artifacts in the [Compare Run evidence bundle](docs/evidence/2026-07-17-foundry-compare/README.md).
+workflow; the aggregate benchmark is recorded in
+[the live evaluation note](docs/live-evaluation.md), with sanitized artifacts in
+the [Compare Run evidence bundle](docs/evidence/2026-07-17-foundry-compare/README.md).
+
+## Server-side OpenTelemetry & Langfuse OTLP export
+
+Distributed traces can be exported to a loopback **OpenTelemetry Collector**,
+**Langfuse (v3 `/api/public/otel`)**, or **Azure Monitor** purely on the server
+side:
+
+- Attach the standard OpenTelemetry Java Agent (`opentelemetry-javaagent.jar`)
+  using [`docs/profiles/otel-langfuse.env.example`](docs/profiles/otel-langfuse.env.example)
+  and scrub attributes through
+  [`docs/profiles/otel-collector-config.example.yaml`](docs/profiles/otel-collector-config.example.yaml).
+- Browser CSP remains locked to `connect-src 'self'` — external OTLP URLs and
+  credentials are never accepted by or exposed to the browser.
+- Kafka events remain strictly validated against
+  [`docs/contracts/telemetry-event-v1.schema.json`](docs/contracts/telemetry-event-v1.schema.json)
+  (`additionalProperties: false`) with prompt/response capture disabled
+  (`OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false`).
+
+See [docs/observability-otel-langfuse.md](docs/observability-otel-langfuse.md)
+for full setup instructions.
+
+## Verified live evidence
+
+The [v1.2.0 Foundry Compare Run bundle](docs/evidence/2026-07-17-foundry-compare/README.md)
+preserves a real fixed/default/advanced run, responsive screenshots, allowlisted
+API input/output, curated model responses, local and managed evaluation charts,
+content-redacted tracing, Azure Monitor usage, release provenance, checksums,
+and the verified resource deletion/purge record. It uses only synthetic prompts
+and normalizes cloud resource names and locator IDs.
+
+The earlier [single-profile live capture](docs/evidence/2026-07-16-foundry-live/README.md)
+remains available as historical evidence.
 
 ## Privacy boundary
 
 Prompts are sent only to the selected provider. Prompt and response bodies are
 never published to Kafka, retained by the projection, or stored in the browser.
-Foundry requests set `store(false)`.
+Provider requests set `store: false`.
 
 Telemetry contains only opaque IDs, workload/scenario aliases, SHA-256 digests,
 character counts, timing, attempts, safe error codes, privacy-safe model-family
 and route labels, and delivery observations. It excludes credentials, prompts,
-responses, project endpoints, raw deployment names, tenants, and subscriptions.
-The contract is machine-readable at
+responses, project endpoints, raw deployment or local model names, tenants, and
+subscriptions. The contract is machine-readable at
 [docs/contracts/telemetry-event-v1.schema.json](docs/contracts/telemetry-event-v1.schema.json).
 
 ## Development
 
-For local CI parity, use Java 21, Maven 3.8+, and Node.js 24. Foundry mode also
-requires the Azure CLI; the Docker quick start does not.
+For local CI parity, use Java 21, Maven 3.9+, Node.js 24, and Python 3.12 (for
+evaluation and traffic tooling). Foundry mode also requires the Azure CLI; the
+Docker quick start does not.
 
 ```bash
 make test          # Java tests, frontend lint/tests/build
 make backend-test  # Maven verify
 make web-test      # ESLint, Vitest, Vite production build
-make repository-traffic-test  # Offline GitHub traffic attribution tests
+uv run --python 3.12 python -m unittest discover -s tools/eval/tests -p 'test_*.py'
+uv run --python 3.12 python -m unittest discover -s tools/github/tests -p 'test_*.py'
 make build         # Production container image
 ```
 
@@ -254,11 +284,12 @@ For credential-free host development, start the backend with
 ```text
 app/                 Java 21 / Vert.x API, providers, transport, projection
 web/                 React / TypeScript dashboard
-docs/                Architecture, scenarios, Foundry setup, event contract
-tools/               Evaluation, evidence, Foundry, and repository utilities
+docs/                Architecture, chaos scenarios, OpenAI/OTel/Foundry guides, contracts
+docs/profiles/       Ollama, vLLM, LiteLLM, and OTel/Langfuse config templates
+tools/               Evaluation, evidence, Foundry tracing, and repository utilities
 compose.yaml         Kafka KRaft broker, topics, and application
 Dockerfile           Reproducible multi-stage production image
-.github/workflows/   Backend, frontend, and container CI
+.github/workflows/   Backend, frontend, tooling, and container CI
 ```
 
 ### HTTP surface
@@ -276,19 +307,34 @@ Dockerfile           Reproducible multi-stage production image
 | `POST` | `/api/v1/comparisons/{id}/stop` | Stop remaining phases and retries |
 | `DELETE` | `/api/v1/session` | Clear ephemeral session state |
 
-## Scope
+## Scope and related repositories
 
 The included broker is ephemeral, unauthenticated, and loopback-bound. This is
-a local reliability lab, not a production Kafka, identity, or multi-tenant
-deployment template. Production boundaries are documented in
+a local reliability and chaos lab, not a production Kafka, identity, or
+multi-tenant deployment template. Production boundaries are documented in
 [SECURITY.md](SECURITY.md).
+
+This repository has an intentionally distinct scope from sibling projects:
+
+- [`vertx-embedded-springboot`](https://github.com/hyeonsangjeon/vertx-embedded-springboot)
+  focuses on embedding Vert.x inside Spring Boot for non-blocking event-loop and
+  async worker integration architecture. **Foundry Stream Lab** uses standalone
+  Vert.x 5 solely as the HTTP/SSE gateway for vendor-neutral LLM routing and
+  Kafka failure-injection observability.
+- [`foundry-cost-aware-model-routing`](https://github.com/hyeonsangjeon/foundry-cost-aware-model-routing)
+  provides offline cost-aware routing benchmark evaluation that complements this
+  lab's live latency, retry, and Kafka delivery isolation.
+- [`prompt-compression-billing-bench`](https://github.com/hyeonsangjeon/prompt-compression-billing-bench)
+  benchmarks prompt token and billing compression alongside this lab's Compare
+  Run token deltas.
 
 ## Project history
 
 Foundry Stream Lab is a complete 2026 rebuild of the original Kafka metrics
 demo. It keeps the useful `event -> Kafka -> projection -> live dashboard`
 idea while replacing the legacy Java/runtime path and vendored admin theme with
-a focused Microsoft Foundry routing, evaluation, and observability lab. See
+a focused vendor-neutral LLM routing, chaos-injection, and observability lab
+with full Microsoft Foundry support. See
 [the migration and provenance note](docs/migration.md).
 
 The rename also means GitHub's rolling traffic window can contain both the old
